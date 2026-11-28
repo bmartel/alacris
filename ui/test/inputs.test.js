@@ -112,6 +112,20 @@ test('ui-toggle-button reflects selection and emits ui-toggle', async () => {
   unmountAll();
 });
 
+test('ui-toggle-button reserves its check slot instead of animating width or margin', async () => {
+  const el = mount('<ui-toggle-button value="left">Left</ui-toggle-button>');
+  await tick();
+  const css = [...(el.shadowRoot.adoptedStyleSheets || [])]
+    .flatMap((s) => [...s.cssRules].map((r) => r.cssText))
+    .join('\n');
+  assert.doesNotMatch(css, /transition:[^;]*(inline-size|margin-inline-end)/,
+    'toggle selection must not transition layout box dimensions');
+  assert.match(css, /\.lead:not\(\.on\)\s*\+\s*\.label/,
+    'idle label is centred across the reserved check slot');
+  assert.ok(el.shadowRoot.querySelector('.label'), 'label wrapper exists for compositor glide');
+  unmountAll();
+});
+
 // ------------------------------------------------------------- toggle group
 
 test('ui-toggle-group single select: click selects, reflects down, deselects', async () => {

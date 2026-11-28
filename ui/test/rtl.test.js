@@ -20,6 +20,8 @@ import '../src/components/ui-menu.js';
 import '../src/components/ui-tooltip.js';
 import '../src/components/ui-swipe-row.js';
 import '../src/components/ui-rating.js';
+import '../src/components/ui-chip.js';
+import '../src/components/ui-toggle-button.js';
 
 const DIRS = ['ltr', 'rtl'];
 
@@ -176,6 +178,16 @@ test('ui-tabs anchors its indicator at the physical left, where its x offset is 
   assert.doesNotMatch(rule, /inset-inline-start/);
   unmountAll();
 });
+
+for (const tag of ['ui-chip', 'ui-toggle-button']) {
+  test(`${tag} mirrors its idle label centring offset in RTL`, async () => {
+    const el = mount(`<${tag}${tag === 'ui-chip' ? ' variant="filter"' : ''}>Item</${tag}>`);
+    await tick();
+    const cssText = shadowCss(el);
+    assert.match(cssText, /:host\(:dir\(rtl\)\)\s*\{\s*--_dir:\s*-1;?\s*\}/);
+    unmountAll();
+  });
+}
 
 for (const tag of ['ui-menu', 'ui-tooltip']) {
   test(`${tag} panel uses physical insets, matching what position() writes`, async () => {

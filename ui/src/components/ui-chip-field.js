@@ -423,6 +423,7 @@ const styles = css`
     position: fixed;
     z-index: ${sys.z.popup};
     min-inline-size: 112px;
+    max-inline-size: calc(100vw - 16px);
     max-block-size: 40vh;
     max-block-size: 40dvh;
     overflow: auto;
@@ -779,17 +780,20 @@ define('ui-chip-field', {
     effect(() => { if (!showPanel()) activeKey.set(null); });
     onCleanup(() => stopAuto?.());
 
+    const place = (el) => autoUpdate(el, fieldEl, {
+      placement: 'bottom-start', matchWidth: true, steadyWidth: true, offset: 4,
+    });
     const panelRef = (el) => {
       panelEl = el;
       stopAuto?.();
-      stopAuto = autoUpdate(el, fieldEl, { placement: 'bottom-start', matchWidth: true, offset: 4 });
+      stopAuto = place(el);
       // Into the top layer once it is in the document: no ancestor's
       // overflow, transform or stacking context can clip or cover it.
       queueMicrotask(() => {
         if (!el.isConnected || !showPanel.peek()) return;
         try { el.showPopover?.(); } catch { el.removeAttribute('popover'); }
         stopAuto?.();
-        stopAuto = autoUpdate(el, fieldEl, { placement: 'bottom-start', matchWidth: true, offset: 4 });
+        stopAuto = place(el);
       });
     };
 

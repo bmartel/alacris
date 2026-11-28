@@ -190,6 +190,7 @@ const styles = css`
     position: fixed;
     z-index: ${sys.z.popup};
     min-inline-size: 112px;
+    max-inline-size: calc(100vw - 16px);
     max-block-size: 40vh;
     max-block-size: 40dvh;
     overflow: auto;
@@ -335,7 +336,9 @@ define('ui-autocomplete', {
     });
     onCleanup(() => stopAuto?.());
 
-    const place = (el) => autoUpdate(el, fieldEl, { placement: 'bottom-start', matchWidth: true, offset: 4 });
+    const place = (el) => autoUpdate(el, fieldEl, {
+      placement: 'bottom-start', matchWidth: true, steadyWidth: true, offset: 4,
+    });
     const panelRef = (el) => {
       stopAuto?.();
       stopAuto = place(el);

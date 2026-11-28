@@ -32,6 +32,12 @@
     import '/ui/src/components/ui-card.js';
     import '/ui/src/components/ui-select.js';
     import '/ui/src/components/ui-option.js';
+    import '/ui/src/components/ui-autocomplete.js';
+    import '/ui/src/components/ui-chip.js';
+    import '/ui/src/components/ui-chip-set.js';
+    import '/ui/src/components/ui-chip-field.js';
+    import '/ui/src/components/ui-toggle-button.js';
+    import '/ui/src/components/ui-toggle-group.js';
 
     applyTheme(createTheme());
 
@@ -361,8 +367,154 @@
       box.remove();
     }
 
+    async function steadyFilterChips() {
+      // Toggling filter chips must not change chip widths or push neighbours sideways.
+      const box = mount(`<div style="position:fixed;left:8px;top:8px;display:flex;align-items:center;gap:8px;white-space:nowrap">
+        <ui-chip-set label="Status">
+          <ui-chip variant="filter" value="a" selected>All</ui-chip>
+          <ui-chip variant="filter" value="b">Open</ui-chip>
+          <ui-chip variant="filter" value="c">Done</ui-chip>
+        </ui-chip-set>
+        <span id="next">Next</span>
+      </div>`);
+      await frames(3);
+      const nodes = [...box.querySelectorAll('ui-chip'), box.querySelector('#next')];
+      const base = nodes.map((n) => {
+        const r = n.getBoundingClientRect();
+        return { left: r.left, width: r.width };
+      });
+      let maxDrift = 0;
+      const sample = () => {
+        nodes.forEach((n, i) => {
+          const r = n.getBoundingClientRect();
+          maxDrift = Math.max(maxDrift, Math.abs(r.left - base[i].left), Math.abs(r.width - base[i].width));
+        });
+      };
+      for (const idx of [1, 2, 0]) {
+        nodes[idx].shadowRoot.querySelector('[part="control"]').click();
+        for (let f = 0; f < 10; f++) { await frames(1); sample(); }
+      }
+      await new Promise((r) => setTimeout(r, 250));
+      sample();
+      check('filter chips: toggling does not shift chips or neighbours', maxDrift < 0.5,
+        { maxDrift: Number(maxDrift.toFixed(2)) });
+      box.remove();
+    }
+
+    async function steadyToggleGroup() {
+      // Toggling segmented buttons (single or multi) must keep every segment
+      // border and adjacent control stationary.
+      const box = mount(`<div style="position:fixed;left:8px;top:8px;display:flex;align-items:center;gap:8px;white-space:nowrap">
+        <ui-toggle-group label="Range" value="a">
+          <ui-toggle-button value="a">Day</ui-toggle-button>
+          <ui-toggle-button value="b">Week</ui-toggle-button>
+          <ui-toggle-button value="c">Year</ui-toggle-button>
+        </ui-toggle-group>
+        <span id="next">Next</span>
+      </div>`);
+      await frames(3);
+      const nodes = [...box.querySelectorAll('ui-toggle-button'), box.querySelector('#next')];
+      const base = nodes.map((n) => {
+        const r = n.getBoundingClientRect();
+        return { left: r.left, width: r.width };
+      });
+      let maxDrift = 0;
+      const sample = () => {
+        nodes.forEach((n, i) => {
+          const r = n.getBoundingClientRect();
+          maxDrift = Math.max(maxDrift, Math.abs(r.left - base[i].left), Math.abs(r.width - base[i].width));
+        });
+      };
+      for (const idx of [1, 2, 2, 0]) {
+        nodes[idx].shadowRoot.querySelector('button').click();
+        for (let f = 0; f < 10; f++) { await frames(1); sample(); }
+      }
+      await new Promise((r) => setTimeout(r, 250));
+      sample();
+      check('toggle group: toggling does not shift segments or neighbours', maxDrift < 0.5,
+        { maxDrift: Number(maxDrift.toFixed(2)) });
+      box.remove();
+    }
+
+    async function steadyPickerPanels() {
+      // Searchable select near the bottom-right: opens wide (clamped to the
+      // viewport), and keeps its width, horizontal position, and side while
+      // filtering narrows the list.
+      const box = mount(`<div style="position:fixed;right:12px;bottom:24px">
+        <ui-select label="Branch" style="inline-size:180px" value="w1">
+          <ui-option value="w1">acme-platform / .worktrees/release-cleanup-2026 (feat/release)</ui-option>
+          <ui-option value="w2">acme-platform / main</ui-option>
+          <ui-option value="w3">design-system / main</ui-option>
+          <ui-option value="w4">mobile-app / main</ui-option>
+          <ui-option value="w5">docs / main</ui-option>
+          <ui-option value="w6">infra / staging</ui-option>
+          <ui-option value="w7">api / staging</ui-option>
+          <ui-option value="w8">web / main</ui-option>
+        </ui-select>
+      </div>`);
+      const select = box.querySelector('ui-select');
+      await frames(2);
+      const opened = wait(select, 'open');
+      select.shadowRoot.querySelector('[part="control"]').click();
+      await Promise.race([opened, new Promise((r) => setTimeout(r, 1000))]);
+      await frames(3);
+      const field = select.getBoundingClientRect();
+      const panel = select.shadowRoot.querySelector('.panel');
+      const r0 = panel.getBoundingClientRect();
+      const above0 = r0.bottom <= field.top + 1;
+      check('select steady: panel fits viewport horizontally', r0.left >= 7 && r0.right <= innerWidth - 7,
+        { left: Math.round(r0.left), right: Math.round(r0.right), vw: innerWidth });
+      check('select steady: wide options expand past the 180px field', r0.width > 240,
+        { width: Math.round(r0.width) });
+
+      const input = select.shadowRoot.querySelector('input[part="search"]');
+      for (const q of ['web', 'zzz', '']) {
+        input.value = q;
+        input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+        await frames(4);
+        const r = panel.getBoundingClientRect();
+        const above = r.bottom <= field.top + 1;
+        check(`select steady ("${q}"): width and left stay steady`,
+          Math.abs(r.width - r0.width) < 1 && Math.abs(r.left - r0.left) < 1,
+          { init: [Math.round(r0.left), Math.round(r0.width)], now: [Math.round(r.left), Math.round(r.width)] });
+        check(`select steady ("${q}"): keeps the same side of the field`, above === above0,
+          { above0, above });
+      }
+      box.remove();
+
+      // Autocomplete and chip-field share steadyWidth too.
+      for (const tag of ['ui-autocomplete', 'ui-chip-field']) {
+        const wrap = mount(`<div style="position:fixed;right:12px;top:16px">
+          <${tag} label="Item" style="inline-size:180px"></${tag}>
+        </div>`);
+        const el = wrap.querySelector(tag);
+        el.options = [
+          'acme-platform / .worktrees/release-cleanup-2026',
+          'web / main',
+          'api / staging',
+        ];
+        await frames(2);
+        const inp = el.shadowRoot.querySelector('input');
+        inp.focus();
+        if (tag === 'ui-chip-field') el.shadowRoot.querySelector('.toggle')?.click();
+        await frames(3);
+        const p = el.shadowRoot.querySelector('.panel');
+        await Promise.all(p.getAnimations().map((a) => a.finished)).catch(() => {});
+        await frames(2);
+        const p0 = p.getBoundingClientRect();
+        inp.value = 'web';
+        inp.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+        await frames(5);
+        const p1 = p.getBoundingClientRect();
+        check(`${tag}: panel width stays steady while filtering`,
+          p0.width > 220 && Math.abs(p1.width - p0.width) < 1 && Math.abs(p1.left - p0.left) < 1,
+          { init: [Math.round(p0.left), Math.round(p0.width)], now: [Math.round(p1.left), Math.round(p1.width)] });
+        wrap.remove();
+      }
+    }
+
     window.runChecks = async () => {
-      for (const fn of [dialog, dialogKeyboard, drawer, drawerNoFooter, sheet, sideSheet, datePicker, datePickerDocked, menu, snackbar, tabsOverflow, selectInCard]) {
+      for (const fn of [dialog, dialogKeyboard, drawer, drawerNoFooter, sheet, sideSheet, datePicker, datePickerDocked, menu, snackbar, tabsOverflow, selectInCard, steadyFilterChips, steadyToggleGroup, steadyPickerPanels]) {
         try { await fn(); } catch (e) { check(`${fn.name}: threw`, false, String(e?.stack || e)); }
         kb(0);
       }

@@ -127,18 +127,26 @@ export function calculateVelocity(
 
 export function rubberBand(delta: number, factor?: number): number;
 
+export interface PositionOptions {
+  placement?: string;
+  offset?: number;
+  flip?: boolean;
+  matchWidth?: boolean;
+  minWidth?: number;
+  keepSide?: string | null;
+  padding?: number;
+}
+
 export function position(
   panel: HTMLElement,
   anchor: Element,
-  opts?: {
-    placement?: string;
-    offset?: number;
-    flip?: boolean;
-    matchWidth?: boolean;
-    padding?: number;
-  }
-): { placement: string };
-export function autoUpdate(panel: HTMLElement, anchor: Element, opts?: object): () => void;
+  opts?: PositionOptions
+): { placement: string; side: string; width: number };
+export function autoUpdate(
+  panel: HTMLElement,
+  anchor: Element,
+  opts?: PositionOptions & { steadyWidth?: boolean }
+): () => void;
 
 export function focusTrap(host: Element, opts?: { initial?: Element }): () => void;
 export function focusables(host: Element): Element[];
