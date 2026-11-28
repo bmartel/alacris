@@ -51,13 +51,16 @@ const styles = css`
     vertical-align: middle;
     border-radius: ${t.radius};
     outline: none;
+    --_dir: 1;
   }
+  :host(:dir(rtl)) { --_dir: -1; }
   ${focusRingOn(':host')}
   .control {
     position: relative;
     isolation: isolate;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 0;
     block-size: calc(${t.height} + var(--ui-density, 0) * 4px);
     padding-inline: ${sys.space(3)};
@@ -72,28 +75,32 @@ const styles = css`
     white-space: nowrap;
     --ui-icon-size: 1.125rem;
     transition: background-color ${sys.duration.short2} ${sys.easing.standard},
-                border-color ${sys.duration.short2} ${sys.easing.standard},
-                padding-inline-start ${sys.duration.short4} ${sys.easing.emphasized};
+                border-color ${sys.duration.short2} ${sys.easing.standard};
   }
-  .checked .control { padding-inline-start: ${sys.space(2)}; }
+  /* Reserve the check slot for filter chips so toggling selection never
+     changes the chip's inline size or pushes sibling chips sideways. */
+  .filter .control, .with-lead .control { padding-inline-start: ${sys.space(2)}; }
   .lead {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    inline-size: 0;
+    display: inline-grid;
+    place-items: center;
+    inline-size: 1.125rem;
     min-inline-size: 0;
+    block-size: 1.125rem;
+    margin-inline-end: ${sys.space(2)};
     overflow: hidden;
     opacity: 0;
     pointer-events: none;
-    transition: inline-size ${sys.duration.short4} ${sys.easing.emphasized},
-                margin-inline-end ${sys.duration.short4} ${sys.easing.emphasized},
-                opacity ${sys.duration.short2} ${sys.easing.standard};
+    transition: opacity ${sys.duration.short2} ${sys.easing.standard};
   }
   .lead.on {
-    inline-size: 1.125rem;
-    margin-inline-end: ${sys.space(2)};
     opacity: 1;
     pointer-events: auto;
+  }
+  .lead ui-icon {
+    grid-area: 1 / 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
   .layer {
     position: absolute; inset: 0; z-index: -1;
@@ -106,8 +113,24 @@ const styles = css`
   :host(:focus-visible) .layer { opacity: ${sys.state.focus}; }
   .control:active .layer { opacity: ${sys.state.pressed}; }
 
-  .label { color: ${t.labelFg}; }
-  .with-lead .control { padding-inline-start: ${sys.space(2)}; }
+  .label {
+    display: inline-flex;
+    align-items: center;
+    color: ${t.labelFg};
+  }
+  /* While a filter chip without a custom icon is idle, centre its label across
+     the reserved check slot using a compositor-only translate. */
+  .filter:not(.checked):not(.with-lead) .label {
+    translate: calc(var(--_dir, 1) * (1.125rem + ${sys.space(1)}) / -2) 0;
+  }
+  .filter.with-dismiss:not(.checked):not(.with-lead) .label {
+    translate: calc(var(--_dir, 1) * (1.125rem + ${sys.space(2)}) / -2) 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .label {
+      transition: translate ${sys.duration.short4} ${sys.easing.emphasized};
+    }
+  }
   .with-dismiss .control { padding-inline-end: ${sys.space(2)}; }
   .selected .control, :host([aria-selected="true"]) .control {
     background: ${t.selectedBg};
@@ -164,6 +187,7 @@ define('ui-chip', {
     const filled = computed(() => checkWhen() || (variant() === 'input' && selected()));
     const rootCls = computed(() =>
       [
+        variant() === 'filter' ? 'filter' : '',
         filled() ? 'selected' : '',
         checkWhen() ? 'checked' : '',
         icon() ? 'with-lead' : '',
@@ -197,7 +221,8 @@ define('ui-chip', {
     };
 
     // Filter check: replaces the leading icon while selected, scaling in/out
-    // inside a width-animated slot so the chip grows instead of jumping.
+    // inside a reserved slot while the label glides on the compositor so
+    // toggling never reflows or shifts sibling chips.
     const lead = presence(checkWhen, () => html`<ui-icon name="check"></ui-icon>`, {
       enter: fx.scaleIn,
       exit: fx.scaleOut,

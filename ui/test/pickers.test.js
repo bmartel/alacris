@@ -916,3 +916,52 @@ test('ui-time-picker: top-layer panel, strings, host aria-label, showPicker, typ
   unmountAll();
   await tick();
 });
+
+test('ui-chip filter variant reserves its check slot instead of animating layout properties', async () => {
+  const el = mount('<ui-chip variant="filter">Open</ui-chip>');
+  await tick();
+  const css = [...(el.shadowRoot.adoptedStyleSheets || [])]
+    .flatMap((s) => [...s.cssRules].map((r) => r.cssText))
+    .join('\n');
+  assert.doesNotMatch(css, /transition:[^;]*(inline-size|margin-inline-end|padding-inline-start)/,
+    'filter chip toggle must not transition layout box dimensions');
+  assert.ok(el.shadowRoot.querySelector('.filter'), 'filter root class is applied');
+  unmountAll();
+  await tick();
+});
+
+test('ui-select dynamic option updates stay indexed and arrowing keeps one active option', async () => {
+  const el = mount(`
+    <ui-select label="Repo" search="always">
+      <ui-option value="a">Alpha</ui-option>
+      <ui-option value="b">Beta</ui-option>
+      <ui-option value="c">Gamma</ui-option>
+    </ui-select>`);
+  await tick();
+  el.shadowRoot.querySelector('.field').click();
+  await tick();
+
+  const added = document.createElement('ui-option');
+  added.setAttribute('value', 'd');
+  added.textContent = 'Café Delta';
+  el.append(added);
+  await tick();
+
+  const input = el.shadowRoot.querySelector('.search input');
+  input.value = 'cafe';
+  fire(input, 'input');
+  await tick();
+  const shown = [...el.querySelectorAll('ui-option')].filter((o) => !o.hasAttribute('data-ui-filtered'));
+  assert.deepEqual(shown.map((o) => o.value), ['d'], 'dynamically added option is indexed and accent-folded');
+
+  input.value = '';
+  fire(input, 'input');
+  await tick();
+  keyOn(input, 'ArrowDown');
+  await tick();
+  const actives = [...el.querySelectorAll('ui-option[active]')];
+  assert.equal(actives.length, 1, 'exactly one option carries active');
+  assert.equal(actives[0].value, 'b');
+  unmountAll();
+  await tick();
+});

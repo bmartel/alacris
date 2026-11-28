@@ -21,7 +21,7 @@ import '../src/components/ui-snackbar.js';
 import {
   overlayOn, visiblePadding, viewportInsets, visibleBounds, trackViewport, fitToViewport,
 } from '../src/util/viewport.js';
-import { position } from '../src/util/position.js';
+import { position, autoUpdate } from '../src/util/position.js';
 
 const rules = (el) => [...(el.shadowRoot.adoptedStyleSheets || [])]
   .flatMap((s) => [...s.cssRules].map((r) => r.cssText));
@@ -268,4 +268,91 @@ test('position() keeps an anchored panel above the keyboard', () => {
   const { placement } = position(panel, anchor, { placement: 'bottom-start' });
   assert.equal(placement, 'top-start', 'flips up: below the anchor is under the keyboard');
   assert.ok(parseFloat(panel.style.top) + 200 <= vh - 300);
+});
+
+test('position() resets left before measuring so a prior placement cannot squeeze the panel', () => {
+  const anchor = mount('<button>A</button>');
+  anchor.getBoundingClientRect = () => ({
+    top: 40, bottom: 80, left: 800, right: 980, width: 180, height: 40,
+  });
+  const panel = document.createElement('div');
+  panel.style.left = '800px';
+  document.body.append(panel);
+  const leftDuringMeasure = [];
+  Object.defineProperty(panel, 'offsetWidth', {
+    configurable: true,
+    get() {
+      leftDuringMeasure.push(panel.style.left);
+      return 480;
+    },
+  });
+  Object.defineProperty(panel, 'offsetHeight', { configurable: true, get: () => 160 });
+  position(panel, anchor, { placement: 'bottom-start', matchWidth: true });
+  assert.ok(leftDuringMeasure.length >= 1 && leftDuringMeasure.every((v) => v === '0px'),
+    'measured from the left viewport edge rather than the prior right-side offset');
+  assert.ok(parseFloat(panel.style.left) + 480 <= window.innerWidth - 8,
+    'panel shifts cleanly into the viewport');
+});
+
+test('autoUpdate({ steadyWidth: true }) locks width on filter shrink and keeps a flipped side', () => {
+  const prevRO = window.ResizeObserver;
+  let roCb = null;
+  window.ResizeObserver = class {
+    constructor(cb) { roCb = cb; }
+    observe() {}
+    disconnect() { roCb = null; }
+  };
+  const prevW = window.innerWidth;
+  const prevH = window.innerHeight;
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1000 });
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: 600 });
+  try {
+    const anchor = mount('<button>A</button>');
+    // Near the bottom-right: opens flipped above the anchor and wide.
+    anchor.getBoundingClientRect = () => ({
+      top: 460, bottom: 500, left: 740, right: 980, width: 240, height: 40,
+    });
+    const panel = document.createElement('div');
+    document.body.append(panel);
+    let naturalW = 540;
+    let naturalH = 260;
+    Object.defineProperty(panel, 'offsetWidth', {
+      configurable: true,
+      get() {
+        const minW = parseFloat(panel.style.minInlineSize) || 0;
+        return Math.max(naturalW, minW);
+      },
+    });
+    Object.defineProperty(panel, 'offsetHeight', {
+      configurable: true,
+      get: () => naturalH,
+    });
+
+    const stop = autoUpdate(panel, anchor, {
+      placement: 'bottom-start', matchWidth: true, steadyWidth: true, offset: 4,
+    });
+    assert.equal(panel.style.minInlineSize, '540px', 'locks to initial natural width');
+    const openLeft = panel.style.left;
+    assert.ok(parseFloat(panel.style.top) + naturalH <= 460, 'opens above the anchor');
+
+    // Simulate filtering narrowing the list: content shrinks in both width and height.
+    naturalW = 200;
+    naturalH = 60; // now short enough that it would fit below if it flipped back
+    roCb?.([{ target: panel }]);
+    assert.equal(panel.style.minInlineSize, '540px', 'keeps locked width while filtering');
+    assert.equal(panel.style.left, openLeft, 'does not slide horizontally');
+    assert.ok(parseFloat(panel.style.top) + naturalH <= 460,
+      'panel-only shrink does not teleport from above the anchor to below');
+
+    // Narrowing the window clamps the locked floor to the viewport.
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 400 });
+    window.dispatchEvent(new window.Event('resize'));
+    assert.equal(panel.style.minInlineSize, '384px', 'clamps locked floor to viewport minus padding');
+
+    stop();
+  } finally {
+    window.ResizeObserver = prevRO;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: prevW });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: prevH });
+  }
 });
